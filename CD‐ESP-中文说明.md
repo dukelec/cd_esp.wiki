@@ -57,7 +57,8 @@ Characteristic TX:
 
 ## 通信示意图
 
-<img src="doc/block_diagram.svg" width="100%">
+<img src="https://github.com/user-attachments/assets/cae509fb-f1a7-4c82-80db-a6eda6665d2d" width="100%">
+
 
  - (1)：任意 RS-485 节点访问 CD-ESP 本身，例如配置网络
  - (2)：对应命令 (1) 的响应包，或主动上报的数据包  
