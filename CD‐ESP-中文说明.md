@@ -171,7 +171,7 @@ BLE 和 UDP 上的 CDNET 封装如下：
  - AES block 大小为 16 字节 → 3952 ÷ 16 = 247 blocks，刚好合适没有多余
  - 由于使用 PKCS#7 padding, 明文数据要减少一个字节（如果是 16 字节的整数倍，最后 padding 会增加 16 字节）
  - 开头还有 2 字节 A-CNT, cdnet_pkt 总的明文数据大小是：
-   3952 - 1(padding) - 2(A-CNT) = 3949 bytes (如果存在 T-MAC, 再多减 1 字节)
+   3952 - 1(pad) - 2(A-CNT) = 3949 bytes (如果存在 T-MAC, 再多减 1 字节)
  - 由于每个 cdnet_pkt 最大 253 bytes: 3949 ÷ 253 = 15 × 253 + 154
  - 最终: 15 个 253-byte packets + 最后 1 个 154-byte packet → 总共 16 个 cdnet_pkt
 
@@ -185,66 +185,193 @@ BLE 和 UDP 上的 CDNET 封装如下：
 
 ## 参数表
 
-参数列表：
+参数列表（通过 CDNET 端口 #05 读写，F 属性表示该值可以掉电保存，带 ! 表示重启生效）：
 
-<img src="https://github.com/user-attachments/assets/2bf82b6d-d027-48b2-95c2-5003a20a9791">
+<table>
+<tr> <th>Addr</th>   <th>Name</th>              <th>Attr</th>   <th>Type</th>   <th>Default</th>
+     <th>Description</th>
+</tr>
+<tr> <td>0x0000</td> <td>magic_code</td>        <td>R/W</td>    <td>u16</td>    <td>0xcdcd</td>
+     <td>固定值, 用于检测 flash 中是否存在有效寄存器表</td>
+</tr>
+<tr> <td>0x0002</td> <td>conf_ver</td>          <td>R/W</td>    <td>u16</td>    <td>0x0201</td>
+     <td>寄存器表版本号，高字节为主版本号，低字节为子版本号</td>
+</tr>
+<tr> <td>0x0004</td> <td>conf_from</td>         <td>R</td>      <td>u8</td>     <td>0</td>
+     <td>
+        0: 当前为默认配置<br>
+        1: 使用 flash 保存的配置<br>
+        2: bt_mac 及之后为默认配置（仅主版本号匹配）
+     </td>
+</tr>
+<tr> <td>0x0005</td> <td>do_reboot</td>         <td>R/W</td>    <td>u8</td>     <td>0</td>
+     <td>写 2: 普通重启</td>
+</tr>
+<tr> <td>0x0007</td> <td>save_conf</td>         <td>R/W</td>    <td>u8</td>     <td>0</td>
+     <td>写 1: 保存当前配置到 flash</td>
+</tr>
+<tr> <td>0x0008</td> <td>dbg_en</td>            <td>R/W/F</td>  <td>u8</td>     <td>0</td>
+     <td>
+        0: 不上报调试打印<br>
+        1: 上报调试打印
+     </td>
+</tr>
+<tr> <td>0x000c</td> <td>bus_mac</td>           <td>R/W/F!</td> <td>u8</td>     <td>0xfe</td>
+     <td>默认串口地址</td>
+</tr>
+<tr> <td>0x0010</td> <td>bus_baud_l</td>        <td>R/W/F!</td> <td>u32</td>    <td>115200</td>
+     <td>首字节默认速率</td>
+</tr>
+<tr> <td>0x0014</td> <td>bus_baud_h</td>        <td>R/W/F!</td> <td>u32</td>    <td>115200</td>
+     <td>后续字节默认速率</td>
+</tr>
+<tr> <td>0x0018</td> <td>bus_filter_m</td>      <td>R/W/F!</td> <td>u8[2]</td>  <td>0xff 0xff</td>
+     <td>组播地址过滤器</td>
+</tr>
+<tr> <td>0x001a</td> <td>bus_mode</td>          <td>R/W/F!</td> <td>u8</td>     <td>1</td>
+     <td>
+        0: 传统半双工模式<br>
+        1: 仲裁模式<br>
+        2: BS 同步模式
+     </td>
+</tr>
+<tr> <td>0x001c</td> <td>bus_tx_permit_len</td> <td>R/W/F!</td> <td>u16</td>    <td>20</td>
+     <td>
+        空闲后发送等待时间 (10 bits)<br>
+        （串口配置时间单位：串口 1bit 时长）
+     </td>
+</tr>
+<tr> <td>0x001e</td> <td>bus_max_idle_len</td>  <td>R/W/F!</td> <td>u16</td>    <td>200</td>
+     <td>BS 模式最大等待时间 (10 bits)</td>
+</tr>
+<tr> <td>0x0020</td> <td>bus_tx_pre_len</td>    <td>R/W/F!</td> <td>u8</td>     <td>1</td>
+     <td>
+        TX 发送前提前使能 TX_EN 的时间 (2 bits)<br>
+        （仲裁模式忽略）
+     </td>
+</tr>
+<tr> <td>0x0080</td> <td>p_mac</td>             <td>R/W/F</td>  <td>u8</td>     <td>0x10</td>
+     <td>预定义的目标 MAC</td>
+</tr>
+<tr> <td>0x008d</td> <td>k_en</td>              <td>R/W/F</td>  <td>u8</td>     <td>0x02</td>
+     <td>
+        - bit0: 1 = 使能 BLE 加密<br>
+        - bit1: 1 = 使能 UDP 加密
+     </td>
+</tr>
+<tr> <td>0x008e</td> <td>k_pwd</td>             <td>R/W/F!</td> <td>c8[24]</td> <td>"123456"</td>
+     <td>密码字符串</td>
+</tr>
+<tr> <td>0x00a6</td> <td>ble_itvl_min</td>      <td>R/W/F</td>  <td>u8</td>     <td>6</td>
+     <td>BLE 连接间隔最小值</td>
+</tr>
+<tr> <td>0x00a7</td> <td>ble_itvl_max</td>      <td>R/W/F</td>  <td>u8</td>     <td>12</td>
+     <td>BLE 连接间隔最大值</td>
+</tr>
+<tr> <td>0x00a8</td> <td>wifi_ssid</td>         <td>R/W/F</td>  <td>c8[32]</td> <td>""</td>
+     <td>目标 Wi-Fi SSID</td>
+</tr>
+<tr> <td>0x00c8</td> <td>wifi_pwd</td>          <td>R/W/F</td>  <td>c8[64]</td> <td>""</td>
+     <td>目标 Wi-Fi 密码</td>
+</tr>
+<tr> <td>0x0108</td> <td>wifi_conf</td>         <td>R/W/F</td>  <td>u8</td>     <td>0</td>
+     <td>
+        0: 断开连接 (可提高 BLE 速度)<br>
+        1: Station 模式
+     </td>
+</tr>
+<tr> <td>0x0109</td> <td>proxy_sel</td>         <td>R/W</td>    <td>u8</td>     <td>1</td>
+     <td>1: BLE, 2: UDP</td>
+</tr>
+<tr> <td>0x010a</td> <td>ble_stop</td>          <td>R/W</td>    <td>u8</td>     <td>0</td>
+     <td>1: 停止 BLE 广播 (可提高 Wi-Fi 速度)</td>
+</tr>
+<tr> <td>0x0118</td> <td>k_st_ble</td>          <td>R</td>      <td>u8</td>     <td>0</td>
+     <td>密码是否通过验证 (1 = 已验证; 关闭 BLE 加密时始终为 1)</td>
+</tr>
+<tr> <td>0x011c</td> <td>k_random</td>          <td>R</td>      <td>u32</td>    <td>--</td>
+     <td>用于 AES-256 加密</td>
+</tr>
+<tr> <td>0x0120</td> <td>k_cnt_rx_ble</td>      <td>R</td>      <td>u16</td>    <td>0</td>
+     <td>用于 BLE RX 加密的计数器</td>
+</tr>
+<tr> <td>0x0122</td> <td>k_cnt_tx_ble</td>      <td>R</td>      <td>u16</td>    <td>0</td>
+     <td>用于 BLE TX 加密的计数器</td>
+</tr>
+<tr> <td>0x0124</td> <td>k_cnt_rx_udp</td>      <td>R</td>      <td>u16</td>    <td>0</td>
+     <td>用于 UDP RX 加密的计数器</td>
+</tr>
+<tr> <td>0x0126</td> <td>k_cnt_tx_udp</td>      <td>R</td>      <td>u16</td>    <td>0</td>
+     <td>用于 UDP TX 加密的计数器</td>
+</tr>
+<tr> <td>0x0132</td> <td>ble_mtu_cur</td>       <td>R</td>      <td>u16</td>    <td>--</td>
+     <td>BLE 当前连接的 MTU</td>
+</tr>
+<tr> <td>0x0134</td> <td>ble_itvl_cur</td>      <td>R</td>      <td>u8</td>     <td>--</td>
+     <td>BLE 当前连接的连接间隔参数</td>
+</tr>
+<tr> <td>0x0148</td> <td>wifi_state</td>        <td>R</td>      <td>u8</td>     <td>0</td>
+     <td>
+        - bit0 = 1: 正在扫描 Wi-Fi<br>
+        - bit1 = 1: Wi-Fi 已经连接<br>
+        - bit4 = 1: 正在连接 Wi-Fi
+     </td>
+</tr>
+<tr> <td>0x0149</td> <td>remote_ip</td>         <td>R/W</td>    <td>u8[16]</td>  <td>ff...ff</td>
+     <td>
+        UDP 客户端 IP (ffff 开头 = 无效)<br>
+        Raw IP data (非字符串)
+     </td>
+</tr>
+<tr> <td>0x015a</td> <td>remote_port</td>       <td>R/W</td>    <td>u16</td>     <td>0xffff</td>
+     <td>UDP 客户端 port (0xffff = 无效)</td>
+</tr>
+<tr> <td>0x015c</td> <td>local_ip0</td>         <td>R</td>      <td>u8[16]</td>  <td>ff...ff</td>
+     <td>IPv4 address</td>
+</tr>
+<tr> <td>0x016c</td> <td>local_ip1</td>         <td>R</td>      <td>u8[16]</td>  <td>ff...ff</td>
+     <td>IPv6 link-local</td>
+</tr>
+<tr> <td>0x017c</td> <td>local_ip2</td>         <td>R</td>      <td>u8[16]</td>  <td>ff...ff</td>
+     <td>IPv6 global / other</td>
+</tr>
+<tr> <td>0x018c</td> <td>local_ip3</td>         <td>R</td>      <td>u8[16]</td>  <td>ff...ff</td>
+     <td>IPv6 global / other</td>
+</tr>
+<tr> <td>0x019c</td> <td>scan_start</td>        <td>R/W</td>    <td>u8</td>      <td>0</td>
+     <td>1: 开始 WiFi 扫描</td>
+</tr>
+<tr> <td>0x019d</td> <td>scan_auth</td>         <td>R</td>      <td>u8[20]</td>  <td>00...00</td>
+     <td>
+        扫描结果之认证模式：<br>
+        1: Open<br>
+        2: WEP<br>
+        3: WPA_PSK<br>
+        4: WPA2_PSK<br>
+        5: WPA_WPA2_PSK<br>
+        ...
+     </td>
+</tr>
+<tr> <td>0x01b1</td> <td>scan_rssi</td>         <td>R</td>      <td>i8[20]</td>  <td>7f...7f</td>
+     <td>扫描结果之 RSSI</td>
+</tr>
+<tr> <td>0x01c5</td> <td>scan_ssid0</td>        <td>R</td>      <td>c8[32]</td>  <td>""</td>
+     <td>扫描结果之 SSID</td>
+</tr>
+<tr> <td>0x01e5</td> <td>scan_ssid1</td>        <td>R</td>      <td>c8[32]</td>  <td>""</td>
+     <td>扫描结果之 SSID</td>
+</tr>
+<tr> <td>...</td>    <td>...</td>               <td>...</td>    <td>...</td>     <td>...</td>
+     <td>...</td>
+</tr>
+<tr> <td>0x0425</td> <td>scan_ssid19</td>       <td>R</td>      <td>c8[32]</td>  <td>""</td>
+     <td>扫描结果之 SSID</td>
+</tr>
+</table>
 
-注意：
- - ble_stop 之后不保存到 flash
- - 表版本 0x0200
+#### BLE 连接间隔推荐
 
-
-#### conf_ver
-
-地址：0x0002, 类型：uint16_t
-
-参数表版本
-
-
-#### do_reboot
-
-地址：0x0005, 类型：uint8_t
-
-写 2 重启
-
-
-#### save_conf
-
-地址：0x0007, 类型：uint8_t
-
-写 1 保存配置到 flash
-
-
-#### k_en
-
-地址：0x0092, 类型：uint8_t
-
- - bit0: 为 1 启用 BLE 加密  
- - bit1: 为 1 启用 UDP 加密
-
-不使用蓝牙内置加密
-
-
-#### k_pwd
-
-地址：0x0094, 类型：char[24]
-
-密码字符串，默认 "123456"
-
-
-#### k_st_ble, 类型：uint8_t
-
-地址：0x0118
-
- - 0: 密码未通过验证  
- - 1: 密码已验证（未启用加密时，始终为 1）
-
-
-#### ble_itvl_min/max
-
-Address: 0x00A6 / 0x00A7; Type: uint8_t
-
-BLE 连接间隔：
+BLE 连接间隔范围：
  - 默认 6~12
  - Android 建议 6~36  
  - iOS 建议 6~12
@@ -255,60 +382,14 @@ BLE 连接间隔：
  - 对于 Android, 大的连接间隔允许大的传输窗口, 允许一个连接间隔内发送更多数量 packets, 提升吞吐量。
  - 对于 iOS, 传输窗口固定很小; 减小连接间隔可以增加单位时间内传输窗口的数量。
 
-#### ble_stop
-
-Address: 0x010A; Type: uint8_t
-
- - 1 停止广播（不使用 BLE 时可以提高 WiFi 传输速度）
- - 0 恢复广播  
+重新设置后无需重新连接即可生效。
 
 
-#### proxy_sel
+#### Remote IP / Port
 
-Address: 0x0109; Type: uint8_t
-
-选择当前代理通道：
- - 1 BLE（默认）
- - 2 WiFi
-
-
-#### wifi_ssid/pwd
-
-目标路由器信息  
-SSID ≤ 32 bytes, PWD ≤ 64 bytes
-
-
-#### wifi_conf
-
-Address: 0x0108; Type: uint8_t
-
- - 0 断开（断开可以提高 BLE 通讯速度）
- - 1 连接
-
-
-#### wifi_state
-
-Address: 0x0148; Type: uint8_t
-
-Bits:
- - bit0 扫描
- - bit1 已连
- - bit4 正在连
- - bit7 禁用（硬件上电初始化前是此值）
- - 其它位保留 (0)
-
-
-#### remote_ip/port
-
- - remote_ip: 16-byte uint8_t[] array (raw IP data, not string)
- - remote_port: uint16_t port number
-
-默认: remote_ip = ff...ff, 前两个字节为 ff 表示无效 ip; remote_port = 0xFFFF 表示无效 port.
-
-行为:
- - 如果 remote_ip 或 remote_port 有效:
-   * 当使能了加密, 每当加密通讯成功时，更新为客户端的 IP 和 port
-   * 当不使能加密, 普通 UDP 通讯也会更新
+ - 如果 remote_ip 或 remote_port 无效:
+   * 当使能了加密, 当加密通讯成功时，更新为客户端的 IP 和 port
+   * 当未使能加密, 普通 UDP 通讯也会更新
  - 代理回包发往更新后的 remote_ip/port
  - 客户端在通讯前应该检查 remote_ip/port:
    * 如果无效, 或等于客户端本身的 ip 和 port, CD-ESP 是空闲可以通讯的状态
@@ -316,21 +397,10 @@ Bits:
    * 如果 remote_ip/port 持续被其它客户端占用，且明文的 k_cnt_rx_udp 寄存器长时间未更新,
      可以认为连接已经中断; 此时可以强制更新 remote_ip/port.
 
-#### local_ip
 
-CD-ESP 连接路由器后分到的 IP 地址：
- - 首个地址: IPv4 地址
- - 第二个地址: IPv6 link-local 地址
- - 后续的地址: 其它 IPv6 地址
+## CDBUS GUI 工具
 
-#### scan_start
-
-写 1 扫描 WiFi
-
-
-#### scan_auth/rssi/ssid
-
-WiFi 扫描结果
+<img src="https://github.com/user-attachments/assets/2bf82b6d-d027-48b2-95c2-5003a20a9791">
 
 
 ## 编译说明
