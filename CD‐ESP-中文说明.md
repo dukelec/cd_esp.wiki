@@ -18,7 +18,7 @@ CD-ESP
 更多 CDBUS 协议信息请参考：
  - https://cdbus.org
 
-payload 使用 CDNET 协议编码，详细说明见：
+Payload 使用 CDNET 协议编码，详细说明见：
  - https://github.com/dukelec/cdnet/wiki/CDNET-协议简介及示范
 
 
