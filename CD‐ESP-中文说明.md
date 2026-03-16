@@ -394,7 +394,7 @@ BLE 连接间隔范围：
    * 如果无效, 或等于客户端本身的 ip 和 port, 表示 CD-ESP 是空闲可以通讯的状态
    * 通讯完毕后, 客户端应该设置 remote_ip/port 为无效，以便其它客户端连接
    * 如果 remote_ip/port 持续被其它客户端占用，且明文的 k_cnt_rx_udp 寄存器长时间未更新,
-     可以认为连接已经中断; 此时可以强制更新 remote_ip/port.
+     可以认为连接已经中断; 此时可以强制更新 remote_ip/port
 
 
 ## CDBUS GUI 工具
